@@ -1,0 +1,275 @@
+Код модуля audio_player.py
+try:
+    from pygame import mixer
+    _PYGAME_AVAILABLE = True
+except ImportError:
+    mixer = None
+    _PYGAME_AVAILABLE = False
+
+_is_initialized = False
+_volume_level = 70
+
+def _ensure_mixer() -> None:
+    global _is_initialized
+    if _PYGAME_AVAILABLE and not _is_initialized:
+        mixer.init()
+        _is_initialized = True
+
+def play_file(file_path: str) -> None:
+    """Запускает воспроизведение аудиофайла."""
+    _ensure_mixer()
+    if _PYGAME_AVAILABLE:
+        mixer.music.load(file_path)
+        mixer.music.set_volume(_volume_level / 100.0)
+        mixer.music.play()
+
+def pause() -> None:
+    """Ставит воспроизведение на паузу."""
+    if _PYGAME_AVAILABLE and _is_initialized:
+        mixer.music.pause()
+
+def stop() -> None:
+    """Останавливает воспроизведение."""
+    if _PYGAME_AVAILABLE and _is_initialized:
+        mixer.music.stop()
+
+def set_volume(level: int) -> None:
+    """Устанавливает громкость в диапазоне от 0 до 100."""
+    global _volume_level
+    clamped = max(0, min(100, int(level)))
+    _volume_level = clamped
+    if _PYGAME_AVAILABLE and _is_initialized:
+        mixer.music.set_volume(_volume_level / 100.0)
+
+
+
+Код модуля order.py
+import random
+
+_current_mode: str = "sequence"
+
+
+def set_mode(mode: str) -> None:
+    """Устанавливает режим воспроизведения: 'sequence', 'shuffle' или 'repeat'."""
+    global _current_mode
+    _current_mode = mode if mode else "sequence"
+
+
+def get_next_index(current_index: int, total_tracks: int) -> int:
+    """Возвращает индекс следующего трека (1..total_tracks) с учетом текущего режима."""
+    if total_tracks <= 0:
+        return 0
+    if current_index < 1 or current_index > total_tracks:
+        return 1
+    if _current_mode == "repeat":
+        return current_index
+    return (current_index % total_tracks) + 1
+
+
+def get_prev_index(current_index: int, total_tracks: int) -> int:
+    """Возвращает индекс предыдущего трека (1..total_tracks) с учетом текущего режима."""
+    if total_tracks <= 0:
+        return 0
+    if current_index < 1 or current_index > total_tracks:
+        return 1
+    if _current_mode == "repeat":
+        return current_index
+    return ((current_index - 2) % total_tracks) + 1
+
+
+def shuffle_queue(total_tracks: int) -> list[int]:
+    """Возвращает перемешанный список индексов треков (1..total_tracks)."""
+    if total_tracks <= 0:
+        return []
+    indices = list(range(1, total_tracks + 1))
+    random.shuffle(indices)
+    return indices
+
+
+
+Код модуля playlist.py
+import random
+from pathlib import Path
+
+_tracks: list[dict[str, object]] = []
+_mode: str = "sequence"
+
+def _rebuild_indices() -> None:
+    """Обновляет индексы треков в списке, начиная с 1."""
+    for idx, track in enumerate(_tracks, start=1):
+        track["index"] = idx
+
+def add_track(file_path: str) -> bool:
+    """Добавляет трек в плейлист. Возвращает True при успехе, иначе False."""
+    if not file_path or not isinstance(file_path, str):
+        return False
+    if any(track["file_path"] == file_path for track in _tracks):
+        return False
+
+    path_obj = Path(file_path)
+    _tracks.append({
+        "index": len(_tracks) + 1,
+        "id": path_obj.stem,
+        "title": path_obj.stem,
+        "artist": "Unknown Artist",
+        "file_path": file_path,
+    })
+    return True
+
+def remove_track(index: int) -> bool:
+    """Удаляет трек по индексу (начиная с 1). Возвращает True при успехе, иначе False."""
+    if 1 <= index <= len(_tracks):
+        _tracks.pop(index - 1)
+        _rebuild_indices()
+        return True
+    return False
+
+def get_track_by_index(index: int) -> dict[str, object]:
+    """Возвращает словарь с данными трека по индексу (начиная с 1)."""
+    if 1 <= index <= len(_tracks):
+        return dict(_tracks[index - 1])
+    return {}
+
+def set_order_mode(mode: str) -> None:
+    """Задаёт порядок воспроизведения: по умолчанию 'sequence', также 'shuffle' или 'repeat'."""
+    global _mode
+    _mode = mode if mode else "sequence"
+
+def shuffle_tracks() -> list[dict[str, object]]:
+    """Перемешивает список треков и перенумеровывает позиции с 1."""
+    random.shuffle(_tracks)
+    _rebuild_indices()
+    return [dict(track) for track in _tracks]
+
+def get_next_track_index(current_index: int) -> int:
+    """Возвращает следующий индекс трека (от 1 до N) с учётом режима."""
+    total = len(_tracks)
+    if total == 0:
+        return 0
+    if current_index < 1 or current_index > total:
+        return 1
+    if _mode == "repeat":
+        return current_index
+    return (current_index % total) + 1
+
+def get_prev_track_index(current_index: int) -> int:
+    """Возвращает предыдущий индекс трека (от 1 до N) с учётом режима."""
+    total = len(_tracks)
+    if total == 0:
+        return 0
+    if current_index < 1 or current_index > total:
+        return 1
+    if _mode == "repeat":
+        return current_index
+    return ((current_index - 2) % total) + 1
+
+
+
+Код модуля program_logic.py
+import sys
+from pathlib import Path
+
+_SRC_DIR = str(Path(__file__).resolve().parent)
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+import audio_player
+import order
+import playlist
+import stats
+
+_current_index: int = 1
+_shuffled_queue: list[int] = []
+_queue_pos: int = 0
+_mode: str = "sequence"
+
+def _get_ordered_tracks() -> list[dict[str, object]]:
+    """Возвращает треки в алфавитном порядке, где 1-я позиция имеет индекс 1, 2-я — 2 и т.д."""
+    sorted_tracks = sorted(
+        playlist._tracks,
+        key=lambda track: (
+            track.get("title", track.get("file_path", "")).lower(),
+            track.get("file_path", "").lower(),
+        ),
+    )
+    ordered: list[dict[str, object]] = []
+    for idx, track in enumerate(sorted_tracks, start=1):
+        item = dict(track)
+        item["index"] = idx
+        ordered.append(item)
+    return ordered
+
+def set_playback_mode(mode: str) -> None:
+    """Устанавливает режим воспроизведения и при необходимости формирует очередь."""
+    global _mode, _shuffled_queue, _queue_pos
+    order.set_mode(mode)
+    _mode = mode if mode else "sequence"
+    ordered = _get_ordered_tracks()
+    total = len(ordered)
+    if _mode == "shuffle" and total > 0:
+        _shuffled_queue = order.shuffle_queue(total)
+        _queue_pos = _shuffled_queue.index(_current_index) if _current_index in _shuffled_queue else 0
+    else:
+        _shuffled_queue = []
+        _queue_pos = 0
+
+def play_current() -> None:
+    """Запускает трек на текущей позиции (начиная с индекса 1) и пишет в статистику."""
+    global _current_index
+    ordered = _get_ordered_tracks()
+    if not ordered:
+        return
+    if _current_index < 1 or _current_index > len(ordered):
+        _current_index = 1
+    track = ordered[_current_index - 1]
+    audio_player.play_file(str(track["file_path"]))
+    stats.log_play(str(track["id"]))
+
+def next_track() -> None:
+    """Переключает на следующий трек и запускает его."""
+    global _current_index, _queue_pos
+    ordered = _get_ordered_tracks()
+    total = len(ordered)
+    if total == 0:
+        return
+
+    if _mode == "shuffle" and _shuffled_queue:
+        _queue_pos = (_queue_pos + 1) % len(_shuffled_queue)
+        _current_index = _shuffled_queue[_queue_pos]
+    else:
+        _current_index = order.get_next_index(_current_index, total)
+    play_current()
+
+def prev_track() -> None:
+    """Переключает на предыдущий трек и запускает его."""
+    global _current_index, _queue_pos
+    ordered = _get_ordered_tracks()
+    total = len(ordered)
+    if total == 0:
+        return
+
+    if _mode == "shuffle" and _shuffled_queue:
+        _queue_pos = (_queue_pos - 1) % len(_shuffled_queue)
+        _current_index = _shuffled_queue[_queue_pos]
+    else:
+        _current_index = order.get_prev_index(_current_index, total)
+    play_current()
+
+
+
+Код модуля stats.py
+_play_counts: dict[str, int] = {}
+
+def log_play(track_id: str) -> None:
+    """Фиксирует прослушивание трека по его track_id."""
+    if not track_id:
+        return
+    _play_counts[track_id] = _play_counts.get(track_id, 0) + 1
+
+def get_top_tracks() -> list[dict[str, object]]:
+    """Возвращает список самых популярных треков, отсортированный по числу прослушиваний."""
+    sorted_items = sorted(_play_counts.items(), key=lambda item: item[1], reverse=True)
+    return [
+        {"track_id": track_id, "plays": count}
+        for track_id, count in sorted_items
+    ]
