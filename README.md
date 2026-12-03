@@ -37,7 +37,7 @@ python -m unittest discover -s tests
 License
 
 This project is licensed under the MIT License. See LICENSE for details.
-
+Avtor: taneri (Gildt)
 
 My-Playeer(ru text)
 
@@ -78,3 +78,4 @@ python -m unittest discover -s tests
 Лицензия
 
 Проект распространяется под лицензией MIT. Подробности смотрите в файле LICENSE.
+Автор: taneri (Гильдт)
