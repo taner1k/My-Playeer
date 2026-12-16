@@ -17,9 +17,17 @@ def add_track(file_path: str) -> bool:
         return False
 
     path_obj = Path(file_path)
+    base_id = path_obj.stem
+    track_id = base_id
+    existing_ids = {str(track["id"]) for track in _tracks}
+    suffix = 2
+    while track_id in existing_ids:
+        track_id = f"{base_id}_{suffix}"
+        suffix += 1
+
     _tracks.append({
         "index": len(_tracks) + 1,
-        "id": path_obj.stem,
+        "id": track_id,
         "title": path_obj.stem,
         "artist": "Unknown Artist",
         "file_path": file_path,
