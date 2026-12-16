@@ -56,6 +56,21 @@ class TestPlayerTogether(unittest.TestCase):
         program_logic.play_current()
         self.assertEqual(self.played_calls[-1], ("tracks/alpha.mp3", -1))
 
+    def test_repeat_mode_next_prev_stays_on_current(self) -> None:
+        program_logic.playlist.add_track("tracks/charlie.mp3")
+        program_logic.playlist.add_track("tracks/alpha.mp3")
+        program_logic.playlist.add_track("tracks/bravo.mp3")
+        program_logic.set_playback_mode("repeat")
+        program_logic._current_index = 2  # bravo
+
+        program_logic.next_track()
+        self.assertEqual(program_logic._current_index, 2)
+        self.assertEqual(self.played_calls[-1], ("tracks/bravo.mp3", -1))
+
+        program_logic.prev_track()
+        self.assertEqual(program_logic._current_index, 2)
+        self.assertEqual(self.played_calls[-1], ("tracks/bravo.mp3", -1))
+
     def test_empty_playlist_does_not_crash(self) -> None:
         program_logic.play_current()
         program_logic.next_track()
