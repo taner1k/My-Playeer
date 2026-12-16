@@ -17,6 +17,7 @@ class TestPlayerIntegration(unittest.TestCase):
         stats._play_counts.clear()
         program_logic.stats._play_counts.clear()
         order.set_mode("sequence")
+        program_logic.order.set_mode("sequence")
         program_logic._shuffled_queue = []
         program_logic._queue_pos = 0
         program_logic._mode = "sequence"
