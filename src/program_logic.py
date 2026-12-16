@@ -14,6 +14,7 @@ _current_index: int = 1
 _shuffled_queue: list[int] = []
 _queue_pos: int = 0
 _mode: str = "sequence"
+_has_started_playback: bool = False
 
 def _get_ordered_tracks() -> list[dict[str, object]]:
     """Возвращает треки в алфавитном порядке, где 1-я позиция имеет индекс 1, 2-я — 2 и т.д."""
@@ -47,15 +48,29 @@ def set_playback_mode(mode: str) -> None:
 
 def play_current() -> None:
     """Запускает трек на текущей позиции (начиная с индекса 1) и пишет в статистику."""
-    global _current_index
+    global _current_index, _has_started_playback
     ordered = _get_ordered_tracks()
     if not ordered:
         return
     if _current_index < 1 or _current_index > len(ordered):
         _current_index = 1
     track = ordered[_current_index - 1]
-    audio_player.play_file(str(track["file_path"]))
+    loops = -1 if _mode == "repeat" else 0
+    audio_player.play_file(str(track["file_path"]), loops=loops)
+    _has_started_playback = True
     stats.log_play(str(track["id"]))
+
+def sync_playback() -> None:
+    """Если трек сам завершился в режиме sequence или shuffle, переводит на следующий."""
+    global _has_started_playback
+    if not _has_started_playback or _mode == "repeat":
+        return
+    ordered = _get_ordered_tracks()
+    if not ordered:
+        return
+    if audio_player._PYGAME_AVAILABLE and audio_player._is_initialized and not audio_player.is_playing():
+        _has_started_playback = False
+        next_track()
 
 def next_track() -> None:
     """Переключает на следующий трек и запускает его."""
@@ -86,3 +101,9 @@ def prev_track() -> None:
     else:
         _current_index = order.get_prev_index(_current_index, total)
     play_current()
+
+def stop_playback() -> None:
+    """Останавливает воспроизведение и сбрасывает флаг автоперехода."""
+    global _has_started_playback
+    _has_started_playback = False
+    audio_player.stop()
